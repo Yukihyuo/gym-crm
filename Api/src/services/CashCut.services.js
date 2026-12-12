@@ -1,6 +1,5 @@
-import dayjs from 'dayjs'
-
 import CashCut from '../models/CashCut.js'
+import { getCashCutDayStart } from '../utils/cashCutTime.utils.js'
 
 export const CASH_CUT_ERROR_CODES = {
   REQUIRED: 'CASH_CUT_REQUIRED',
@@ -16,17 +15,17 @@ const buildCashCutError = (code, message) => {
   return error
 }
 
-// Una caja vence al terminar el día en que se abrió.
+// Una caja vence al terminar el día en que se abrió en horario del centro de México.
 export const expireStaleCashCuts = async (filter = {}) => {
-  const now = dayjs()
+  const now = new Date()
 
   const result = await CashCut.updateMany(
     {
       ...filter,
       status: 'pending',
-      openingDate: { $lt: now.startOf('day').toDate() },
+      openingDate: { $lt: getCashCutDayStart(now) },
     },
-    { $set: { status: 'incomplete', closingDate: now.toDate() } }
+    { $set: { status: 'incomplete', closingDate: now } }
   )
 
   return result.modifiedCount

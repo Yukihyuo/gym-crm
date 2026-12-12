@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 
 import SubscriptionAssignment from "../models/SubscriptionAssignment.js"
 import { expireStaleCashCuts } from "./CashCut.services.js"
+import { CASH_CUT_TIMEZONE } from "../utils/cashCutTime.utils.js"
 
 
 cron.schedule('05 1 * * *', async () => {
@@ -46,8 +47,8 @@ cron.schedule('05 1 * * *', async () => {
 //Crea cronjob aquí
 
 cron.schedule('10 0 * * *', async () => {
-  const ahora = dayjs()
-  console.log(`[Cron-CashCut] Ejecutando cierre automático: ${ahora.format('YYYY-MM-DD HH:mm:ss')}`)
+  const ahora = dayjs().tz(CASH_CUT_TIMEZONE)
+  console.log(`[Cron-CashCut] Ejecutando cierre automático: ${ahora.format('YYYY-MM-DD HH:mm:ss Z')} (${CASH_CUT_TIMEZONE})`)
 
   try {
     const cerradas = await expireStaleCashCuts()
@@ -62,7 +63,8 @@ cron.schedule('10 0 * * *', async () => {
   }
 }, {
   scheduled: true,
+  timezone: CASH_CUT_TIMEZONE,
 })
 
-console.log(`[System] Cronjob de expiración registrado para las 01:00 AM `);
-console.log(`[System] Cronjob de cierre de caja registrado para las 12:10 AM `);
+console.log(`[System] Cronjob de expiración registrado para las 01:05 AM (zona horaria del servidor)`);
+console.log(`[System] Cronjob de cierre de caja registrado para las 00:10 (${CASH_CUT_TIMEZONE})`);
