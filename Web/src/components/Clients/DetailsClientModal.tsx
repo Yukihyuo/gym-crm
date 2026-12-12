@@ -20,9 +20,29 @@ import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
-import { Eye, Pencil, X } from "lucide-react"
+import { Eye, Fingerprint, Pencil, X } from "lucide-react"
 import { API_ENDPOINTS } from "@/config/api"
 import { useAuthStore } from "@/store/authStore"
+
+const FINGER_LABELS: Record<string, string> = {
+  índice_derecho: "índice derecho",
+  índice_izquierdo: "índice izquierdo",
+  pulgar_derecho: "pulgar derecho",
+  pulgar_izquierdo: "pulgar izquierdo",
+  medio_derecho: "medio derecho",
+  medio_izquierdo: "medio izquierdo",
+}
+
+const formatFinger = (finger: string) => FINGER_LABELS[finger] ?? finger
+
+const formatFingerprintDate = (value: string) => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return ""
+  }
+
+  return date.toLocaleDateString("es", { day: "2-digit", month: "short", year: "numeric" })
+}
 
 // Schema de validación con Zod
 const clientSchema = z.object({
@@ -65,6 +85,11 @@ export default function DetailsClientModal({
   const setOpen = isControlled ? (onOpenChange ?? (() => {})) : setInternalOpen
   const [isEditing, setIsEditing] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [fingerprintInfo, setFingerprintInfo] = useState<{
+    hasFingerprint: boolean
+    finger?: string | null
+    updatedAt?: string | null
+  }>({ hasFingerprint: false })
 
   const {
     register,
@@ -101,6 +126,11 @@ export default function DetailsClientModal({
         lastNames: clientData.profile?.lastNames || "",
         phone: clientData.profile?.phone || "",
         status: clientData.status ?? true,
+      })
+      setFingerprintInfo({
+        hasFingerprint: Boolean(clientData.fingerprint),
+        finger: clientData.fingerprintFinger ?? null,
+        updatedAt: clientData.fingerprintUpdatedAt ?? null,
       })
 
     } catch (error) {
@@ -283,6 +313,35 @@ export default function DetailsClientModal({
                   Cliente activo
                 </Label>
               </div>
+
+              {/* Huella dactilar */}
+              {!isEditing ? (
+                <div className="rounded-md border p-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Huella dactilar
+                  </p>
+                  <div className="mt-1 flex items-center gap-2 text-sm">
+                    {fingerprintInfo.hasFingerprint ? (
+                      <>
+                        <Fingerprint className="h-4 w-4 text-emerald-600" />
+                        <span>
+                          Registrada{fingerprintInfo.finger ? ` · ${formatFinger(fingerprintInfo.finger)}` : ""}
+                        </span>
+                        {fingerprintInfo.updatedAt ? (
+                          <span className="text-muted-foreground">
+                            · {formatFingerprintDate(fingerprintInfo.updatedAt)}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      <>
+                        <Fingerprint className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-muted-foreground">Sin huella registrada</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <DialogFooter>

@@ -20,6 +20,7 @@ const buildAccessResult = ({
   lastMembership = null,
   daysPending = null,
   details = [],
+  hasFingerprint = false,
 }) => {
   return {
     kind,
@@ -32,6 +33,7 @@ const buildAccessResult = ({
     lastMembership,
     daysPending,
     details,
+    hasFingerprint,
   }
 }
 
@@ -86,6 +88,7 @@ const buildNoSubscriptionResult = async (client) => {
     clientId: client._id,
     client: clientName || null,
     lastMembership,
+    hasFingerprint: Boolean(client.fingerprint),
     details,
   })
 }
@@ -128,9 +131,11 @@ export const registerVisit = async (client, method) => {
       kind: 'success',
       title: 'Acceso concedido',
       message: 'Se registró el acceso correctamente para el cliente.',
+      clientId: client._id,
       client: `${client.profile.names} ${client.profile.lastNames}`,
       membership: membership || null,
       daysPending: dayjs(sub.endDate).diff(dayjs(), 'day'),
+      hasFingerprint: Boolean(client.fingerprint),
       details: [
         { label: 'Cliente', value: `${client.profile.names} ${client.profile.lastNames}` },
         { label: 'Plan', value: membership?.name ?? 'No disponible' },

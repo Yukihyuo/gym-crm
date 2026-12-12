@@ -414,6 +414,65 @@ router.put('/update/:id', async (req, res) => {
   }
 });
 
+// Set fingerprint finger - registrar qué dedo se capturó (metadato del enroll).
+router.patch('/fingerprint/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { finger } = req.body;
+
+    const client = await getClientByIdOrThrow(id);
+    client.fingerprintFinger = typeof finger === 'string' && finger.trim() ? finger.trim() : null;
+
+    await client.save();
+
+    res.status(200).json({
+      message: 'Dedo de huella actualizado',
+      client: buildClientResponse(client)
+    });
+  } catch (error) {
+    console.error('Error en fingerprint:', error);
+
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ message: error.message, error: error.message })
+    }
+
+    res.status(500).json({
+      message: 'Error al actualizar el dedo de huella',
+      error: error.message
+    });
+  }
+});
+
+// Delete fingerprint - quitar la huella del cliente (con confirmación en el front).
+router.delete('/fingerprint/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const client = await getClientByIdOrThrow(id);
+    client.fingerprint = null;
+    client.fingerprintUpdatedAt = null;
+    client.fingerprintFinger = null;
+
+    await client.save();
+
+    res.status(200).json({
+      message: 'Huella eliminada exitosamente',
+      client: buildClientResponse(client)
+    });
+  } catch (error) {
+    console.error('Error en delete fingerprint:', error);
+
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ message: error.message, error: error.message })
+    }
+
+    res.status(500).json({
+      message: 'Error al eliminar la huella',
+      error: error.message
+    });
+  }
+});
+
 // Delete - Eliminar un cliente
 router.delete('/delete/:id', async (req, res) => {
   try {

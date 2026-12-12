@@ -35,6 +35,7 @@ export type AccessResultPayload = {
   membership?: AccessResultMembership | null
   lastMembership?: AccessResultLastMembership | null
   daysPending?: number | null
+  hasFingerprint?: boolean | null
   raw?: unknown
 }
 
@@ -47,6 +48,17 @@ export const isRenewableDenial = (
   payload?.kind === "error" &&
   payload.code === ACCESS_DENIED_NO_SUBSCRIPTION &&
   Boolean(payload.clientId)
+
+// Un acceso concedido con socio sin huella (y sucursal con lector) puede ofrecer
+// registrar la huella sin salir del flujo.
+export const shouldOfferFingerprintEnrollment = (
+  payload: AccessResultPayload | null | undefined,
+  hasReader: boolean
+): payload is AccessResultPayload & { clientId: string } =>
+  payload?.kind === "success" &&
+  payload.hasFingerprint === false &&
+  Boolean(payload.clientId) &&
+  hasReader
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null
@@ -102,12 +114,14 @@ const normalizeDetails = (details: unknown, payload: Record<string, unknown>) =>
 
 export const normalizeAccessResult = (input: unknown): AccessResultPayload => {
   const payload = isRecord(input) ? input : {}
-  const hasExplicitKind = payload.kind === "success" || payload.kind === "error"
-  const kind: AccessResultKind = hasExplicitKind
-    ? payload.kind
-    : payload.success === false
-      ? "error"
-      : "success"
+  const kind: AccessResultKind =
+    payload.kind === "success"
+      ? "success"
+      : payload.kind === "error"
+        ? "error"
+        : payload.success === false
+          ? "error"
+          : "success"
 
   const title = toText(payload.title, kind === "success" ? "Acceso concedido" : "Acceso denegado")
   const message = toText(
@@ -135,6 +149,7 @@ export const normalizeAccessResult = (input: unknown): AccessResultPayload => {
     membership: isRecord(payload.membership) ? (payload.membership as AccessResultMembership) : null,
     lastMembership,
     daysPending: typeof payload.daysPending === "number" ? payload.daysPending : null,
+    hasFingerprint: typeof payload.hasFingerprint === "boolean" ? payload.hasFingerprint : null,
     details: normalizeDetails(payload.details, payload),
     raw: input,
   }

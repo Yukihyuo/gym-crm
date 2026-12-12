@@ -59,7 +59,10 @@ export function initializeSocketListeners(io) {
 
       socket.removeAllListeners('save_finger_print');
       socket.on('save_finger_print', async (data) => {
-        await Client.findByIdAndUpdate(data.user_id, { fingerprint: data.fmd });
+        await Client.findByIdAndUpdate(data.user_id, {
+          fingerprint: data.fmd,
+          fingerprintUpdatedAt: new Date()
+        });
         io.to(terminalId).emit('save_finger_print_response', "success");
       });
 

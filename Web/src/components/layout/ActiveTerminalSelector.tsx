@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react"
-import { MonitorSmartphone } from "lucide-react"
+import { Fingerprint, MonitorSmartphone } from "lucide-react"
 
 import { AccessResultDialog } from "../Clients/AccessResultDialog"
-import apiClient from "@/lib/axios"
 import { useAuthStore } from "@/store/authStore"
 import { useSocketStore } from "@/store/socketStore"
 import { useTerminalStore } from "@/store/terminalStore"
@@ -14,85 +13,56 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { AccessResultPayload } from "../Clients/accessResult"
-import { isRenewableDenial, normalizeAccessResult } from "../Clients/accessResult"
+import {
+  isRenewableDenial,
+  normalizeAccessResult,
+  shouldOfferFingerprintEnrollment,
+} from "../Clients/accessResult"
 import { requestAccessByClientId } from "../Clients/clientAccessApi"
-
-interface TerminalOption {
-  _id: string
-  name: string
-  isLinked: boolean
-}
+import { useFingerprintReader } from "@/hooks/use-fingerprint-reader"
 
 export function ActiveTerminalSelector() {
   const activeStoreId = useAuthStore((state) => state.getActiveStoreId())
   const selectedTerminalId = useTerminalStore((state) => state.terminalId)
   const setTerminal = useTerminalStore((state) => state.setTerminal)
+  const terminals = useTerminalStore((state) => state.terminals)
+  const loading = useTerminalStore((state) => state.terminalsLoading)
+  const loadTerminals = useTerminalStore((state) => state.loadTerminals)
   const socket = useSocketStore((state) => state.socket)
   const isConnected = useSocketStore((state) => state.isConnected)
   const joinTerminal = useSocketStore((state) => state.joinTerminal)
   const leaveTerminal = useSocketStore((state) => state.leaveTerminal)
   const onEventWithData = useSocketStore((state) => state.onEventWithData)
+  const { hasReader } = useFingerprintReader()
 
-  const [terminals, setTerminals] = useState<TerminalOption[]>([])
-  const [loading, setLoading] = useState(false)
   const [accessGranted, setAccessGranted] = useState(false)
   const [accessData, setAccessData] = useState<AccessResultPayload | null>(null)
 
-
-
   useEffect(() => {
-    let isMounted = true
-
-    const loadTerminals = async () => {
-      if (!activeStoreId) {
-        setTerminals([])
-        return
-      }
-
-      setLoading(true)
-      try {
-        const response = await apiClient.get(`v1/terminals/getAll/${activeStoreId}`)
-
-        if (!isMounted) {
-          return
-        }
-
-        setTerminals(response.data?.terminals ?? [])
-      } catch (error) {
-        if (!isMounted) {
-          return
-        }
-
-        console.error("Error al cargar terminales de la tienda activa:", error)
-        setTerminals([])
-      } finally {
-        if (isMounted) {
-          setLoading(false)
-        }
-      }
+    if (!activeStoreId) {
+      return
     }
 
-    void loadTerminals()
+    void loadTerminals(activeStoreId)
+  }, [activeStoreId, loadTerminals])
 
-    return () => {
-      isMounted = false
+  // Si la sucursal tiene un único lector vinculado, se selecciona automáticamente.
+  useEffect(() => {
+    const linkedTerminals = terminals.filter((terminal) => terminal.isLinked)
+
+    if (linkedTerminals.length === 1 && !selectedTerminalId) {
+      setTerminal(linkedTerminals[0]._id)
     }
-  }, [activeStoreId])
+  }, [selectedTerminalId, setTerminal, terminals])
 
   useEffect(() => {
     if (!selectedTerminalId || !socket || !isConnected) {
       return
     }
 
-    const logIncomingEvent = (eventName: string, ...args: unknown[]) => {
-      // console.log(`[Terminal ${selectedTerminalId}] ${eventName}`, ...args)
-    }
-
     joinTerminal(selectedTerminalId)
-    socket.onAny(logIncomingEvent)
 
     return () => {
-      socket.offAny(logIncomingEvent)
       leaveTerminal(selectedTerminalId)
     }
   }, [isConnected, joinTerminal, leaveTerminal, selectedTerminalId, socket])
@@ -117,8 +87,9 @@ export function ActiveTerminalSelector() {
   }, [isConnected, onEventWithData, socket])
 
   useEffect(() => {
-    // Un rechazo renovable espera a que el empleado decida; el resto se cierra solo.
-    if (!accessGranted || isRenewableDenial(accessData)) {
+    // Un rechazo renovable o una oferta de huella esperan a que el empleado decida;
+    // el resto se cierra solo.
+    if (!accessGranted || isRenewableDenial(accessData) || shouldOfferFingerprintEnrollment(accessData, hasReader)) {
       return
     }
 
@@ -128,7 +99,7 @@ export function ActiveTerminalSelector() {
     }, 5000)
 
     return () => window.clearTimeout(autoCloseTimeout)
-  }, [accessGranted, accessData])
+  }, [accessData, accessGranted, hasReader])
 
   const closeResponseModal = () => {
     setAccessGranted(false)
@@ -155,7 +126,17 @@ export function ActiveTerminalSelector() {
         <SelectContent>
           {terminals.map((terminal) => (
             <SelectItem key={terminal._id} value={terminal._id}>
-              {terminal.name}{terminal.isLinked ? "" : " (pendiente)"}
+              <span className="flex items-center gap-2">
+                {terminal.name}
+                {terminal.isLinked ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+                    <Fingerprint className="size-3.5" />
+                    Lector
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">(sin lector)</span>
+                )}
+              </span>
             </SelectItem>
           ))}
         </SelectContent>

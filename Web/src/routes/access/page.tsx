@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react"
 import { AccessResultDialog } from "../../components/Clients/AccessResultDialog"
 import { useClientAccessFlow } from "../../components/Clients/useClientAccessFlow"
+import { shouldOfferFingerprintEnrollment } from "../../components/Clients/accessResult"
+import { useFingerprintReader } from "@/hooks/use-fingerprint-reader"
 import { PageHeader } from "@/components/global/PageHeader"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,7 +12,8 @@ import { Keyboard, QrCode, ShieldCheck } from "lucide-react"
 export default function Page() {
   const flow = useClientAccessFlow({ enabled: true })
   const manualInputRef = useRef<HTMLInputElement | null>(null)
-  const { setMode, accessGranted, resetAccessFlow } = flow
+  const { setMode, accessGranted, resetAccessFlow, accessData, deniedData } = flow
+  const { hasReader } = useFingerprintReader()
 
   useEffect(() => {
     setMode("qr")
@@ -36,7 +39,9 @@ export default function Page() {
   }, [])
 
   useEffect(() => {
-    if (!accessGranted) {
+    const activeData = accessGranted ? accessData : deniedData
+    // Un rechazo renovable o una oferta de huella esperan a que el empleado decida.
+    if (!accessGranted || shouldOfferFingerprintEnrollment(activeData, hasReader)) {
       return
     }
 
@@ -45,7 +50,7 @@ export default function Page() {
     }, 5000)
 
     return () => window.clearTimeout(autoCloseTimeout)
-  }, [accessGranted, resetAccessFlow])
+  }, [accessData, accessGranted, deniedData, hasReader, resetAccessFlow])
 
   const closeResponseModal = () => {
     resetAccessFlow()

@@ -33,6 +33,8 @@ const clientSchema = new mongoose.Schema({
     trim: true
   },
   fingerprint: { type: String, default: null },
+  fingerprintUpdatedAt: { type: Date, default: null },
+  fingerprintFinger: { type: String, default: null },
   password: {
     type: String,
     required: true

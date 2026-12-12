@@ -1,8 +1,9 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { ArrowRight, ScanLine, Search, Store, Wallet } from "lucide-react"
+import { ArrowRight, ScanLine, Search, Store, UserPlus, Wallet } from "lucide-react"
 
 import { ReceptionAccessDialog } from "@/components/reception/ReceptionAccessDialog"
+import NewClientModal from "@/components/Clients/NewClientModal"
 import { ChargeFlow } from "@/components/charge/ChargeFlow"
 import { useCashGate } from "@/components/CashCut/useCashGate"
 import { useModuleAccess } from "@/hooks/use-module-access"
@@ -40,6 +41,7 @@ export default function ReceptionHome() {
   const canChargeMembership = useModuleAccess("SubscriptionsAssignments", "create")
   const canChargeProducts = useModuleAccess("Sales", "create")
   const canViewClients = useModuleAccess("Clients", "read")
+  const canCreateClient = useModuleAccess("Clients", "create")
   const canCharge = canChargeMembership || canChargeProducts
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
@@ -78,7 +80,32 @@ export default function ReceptionHome() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {canCreateClient ? (
+          <Card className="flex flex-col">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserPlus className="h-5 w-5 text-primary" />
+                Nuevo socio
+              </CardTitle>
+              <CardDescription>
+                Da de alta un nuevo socio en esta sucursal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col justify-between gap-3">
+              <NewClientModal
+                trigger={
+                  <Button size="lg" className="h-11 w-full justify-start">
+                    <UserPlus className="h-4 w-4" />
+                    Crear socio
+                  </Button>
+                }
+              />
+              <ActionLink onClick={() => navigate("/clients")}>Ver todos los clientes</ActionLink>
+            </CardContent>
+          </Card>
+        ) : null}
+
         {canViewClients ? (
           <Card className="flex flex-col">
             <CardHeader>

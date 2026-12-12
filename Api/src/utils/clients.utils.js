@@ -226,4 +226,7 @@ export const buildClientResponse = (client) => ({
   brandId: client.brandId,
   storeId: client.storeId,
   accessCode: client.accessCode,
+  fingerprint: client.fingerprint ?? null,
+  fingerprintUpdatedAt: client.fingerprintUpdatedAt ?? null,
+  fingerprintFinger: client.fingerprintFinger ?? null,
 })

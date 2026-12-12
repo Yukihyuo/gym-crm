@@ -34,9 +34,11 @@ import {
 import { useAuthStore } from "@/store/authStore"
 import { ChargeFlow, type ChargeClient } from '@/components/charge/ChargeFlow'
 import { useCashGate } from '@/components/CashCut/useCashGate'
+import { useFingerprintReader } from '@/hooks/use-fingerprint-reader'
 import NewClientModal from '@/components/Clients/NewClientModal'
 import DetailsClientModal from '@/components/Clients/DetailsClientModal'
 import RegisterFingerprintModal from '@/components/Clients/RegisterFingerprintModal'
+import RemoveFingerprintDialog from '@/components/Clients/RemoveFingerprintDialog'
 import ViewClientDiets from '@/components/diets/ViewClientDiets'
 import ProtectedModule from '@/components/global/ProtectedModule'
 import { ClientIdentity, MembershipStatus } from '@/components/Clients/ClientSummary'
@@ -69,6 +71,8 @@ interface UserData {
   email: string
   profile: Profile
   fingerprint: string | null
+  fingerprintUpdatedAt?: string | null
+  fingerprintFinger?: string | null
   status: boolean
   assignments?: Assignment[]
   createdAt?: string
@@ -113,6 +117,7 @@ export default function Page() {
   const [detailsClientId, setDetailsClientId] = useState<string | null>(null)
   const { ensureCash, cashGateDialog } = useCashGate()
   const isMobile = useIsMobile()
+  const { hasReader, loading: readerLoading } = useFingerprintReader()
 
   const brandId = useAuthStore((state) => state.getBrandId())
 
@@ -243,16 +248,32 @@ export default function Page() {
                 <ProtectedModule page="Clients" type="read" method="hide">
                   <ViewClientDiets clientId={row.original._id} />
                 </ProtectedModule>
-                {
-                  row.original.fingerprint ? (null) : (
+
+                {readerLoading ? null : !hasReader ? (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                    Esta sucursal no tiene lector de huellas
+                  </div>
+                ) : (
+                  <>
                     <ProtectedModule page="Clients" type="read" method="hide">
                       <RegisterFingerprintModal
                         clientId={row.original._id}
                         onRegistered={asyncLoad}
+                        label={row.original.fingerprint ? "Re-registrar huella" : "Registrar Huella"}
+                        defaultFinger={row.original.fingerprintFinger}
                       />
                     </ProtectedModule>
-                  )
-                }
+                    {row.original.fingerprint ? (
+                      <ProtectedModule page="Clients" type="update" method="hide">
+                        <RemoveFingerprintDialog
+                          clientId={row.original._id}
+                          clientLabel={getFullName(row.original)}
+                          onRemoved={asyncLoad}
+                        />
+                      </ProtectedModule>
+                    ) : null}
+                  </>
+                )}
 
                 <DropdownMenuSeparator />
                 <ProtectedModule page="Clients" type="delete" method="hide">

@@ -1,8 +1,10 @@
 import { useState } from "react"
-import { CheckCircle2, Loader2, RefreshCw, XCircle } from "lucide-react"
+import { CheckCircle2, Fingerprint, Loader2, RefreshCw, XCircle } from "lucide-react"
 
 import NewSubscriptionsAssignment from "@/components/subscriptionsAssignment/NewSubscriptionsAssignment"
+import RegisterFingerprintModal from "@/components/Clients/RegisterFingerprintModal"
 import { useCashGate } from "@/components/CashCut/useCashGate"
+import { useFingerprintReader } from "@/hooks/use-fingerprint-reader"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -13,7 +15,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
-import { isRenewableDenial, type AccessResultPayload } from "./accessResult"
+import {
+  isRenewableDenial,
+  shouldOfferFingerprintEnrollment,
+  type AccessResultPayload,
+} from "./accessResult"
 
 type AccessResultDialogProps = {
   open: boolean
@@ -24,6 +30,8 @@ type AccessResultDialogProps = {
    * cobrar la renovación para registrar el acceso del cliente.
    */
   onRenewed?: (clientId: string) => Promise<void> | void
+  /** Se invoca tras registrar la huella del socio desde el flujo de acceso. */
+  onFingerprintRegistered?: () => void
 }
 
 const PALETTES = {
@@ -49,14 +57,17 @@ const PALETTES = {
   },
 } as const
 
-export function AccessResultDialog({ open, data, onClose, onRenewed }: AccessResultDialogProps) {
+export function AccessResultDialog({ open, data, onClose, onRenewed, onFingerprintRegistered }: AccessResultDialogProps) {
   const [renewOpen, setRenewOpen] = useState(false)
   const [registering, setRegistering] = useState(false)
   const { ensureCash, cashGateDialog } = useCashGate()
+  const { hasReader } = useFingerprintReader()
 
   const palette = PALETTES[data?.kind === "error" ? "error" : "success"]
   const renewableClientId = isRenewableDenial(data) ? data.clientId : null
   const canRenew = Boolean(renewableClientId && onRenewed)
+  const enrollClientId = shouldOfferFingerprintEnrollment(data, hasReader) ? data.clientId : null
+  const canEnroll = Boolean(enrollClientId)
   const details = (data?.details ?? []).filter(
     (detail) => !(canRenew && data?.client && detail.label === "Cliente")
   )
@@ -83,7 +94,7 @@ export function AccessResultDialog({ open, data, onClose, onRenewed }: AccessRes
         <DialogHeader>
           <DialogTitle>Resultado del acceso</DialogTitle>
           <DialogDescription>
-            {canRenew
+            {canRenew || canEnroll
               ? "Resuelve el acceso sin salir de esta pantalla."
               : "Este mensaje se cierra automáticamente en 5 segundos."}
           </DialogDescription>
@@ -168,6 +179,20 @@ export function AccessResultDialog({ open, data, onClose, onRenewed }: AccessRes
                 </>
               )}
             </Button>
+          ) : null}
+
+          {canEnroll && enrollClientId ? (
+            <RegisterFingerprintModal
+              clientId={enrollClientId}
+              label="Registrar huella"
+              onRegistered={onFingerprintRegistered}
+              trigger={
+                <Button size="lg" variant="secondary">
+                  <Fingerprint />
+                  Registrar huella
+                </Button>
+              }
+            />
           ) : null}
         </DialogFooter>
 

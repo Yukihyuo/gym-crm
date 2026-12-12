@@ -95,6 +95,8 @@ export const API_ENDPOINTS = {
     GET_BY_ID: (clientId: string) => `${API_URL}v1/clients/getById/${clientId}`,
     UPDATE_BY_ID: (clientId: string) => `${API_URL}v1/clients/update/${clientId}`,
     DELETE_BY_ID: (clientId: string) => `${API_URL}v1/clients/delete/${clientId}`,
+    SET_FINGERPRINT_FINGER: (clientId: string) => `${API_URL}v1/clients/fingerprint/${clientId}`,
+    DELETE_FINGERPRINT: (clientId: string) => `${API_URL}v1/clients/fingerprint/${clientId}`,
     CHANGE_PASSWORD: `${API_URL}v1/clients/changePassword`,
   },
 

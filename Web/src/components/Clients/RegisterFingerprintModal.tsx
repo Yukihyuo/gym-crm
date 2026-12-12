@@ -12,12 +12,38 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { useSocketStore } from "@/store/socketStore"
 import { useTerminalStore } from "@/store/terminalStore"
+import { useFingerprintReader } from "@/hooks/use-fingerprint-reader"
+import apiClient from "@/lib/axios"
+import { API_ENDPOINTS } from "@/config/api"
+
+const FINGER_OPTIONS = [
+  { value: "índice_derecho", label: "Índice derecho" },
+  { value: "índice_izquierdo", label: "Índice izquierdo" },
+  { value: "pulgar_derecho", label: "Pulgar derecho" },
+  { value: "pulgar_izquierdo", label: "Pulgar izquierdo" },
+  { value: "medio_derecho", label: "Medio derecho" },
+  { value: "medio_izquierdo", label: "Medio izquierdo" },
+] as const
 
 interface RegisterFingerprintModalProps {
   clientId: string
   onRegistered?: () => void
+  /** Etiqueta del elemento que abre el modal (p. ej. "Re-registrar huella"). */
+  label?: string
+  /** Trigger personalizado (por defecto un DropdownMenuItem). */
+  trigger?: React.ReactNode
+  /** Dedo ya registrado previamente, para preseleccionarlo al re-registrar. */
+  defaultFinger?: string | null
 }
 
 type EnrollmentStatus = "idle" | "waiting" | "success" | "error"
@@ -83,17 +109,27 @@ const normalizeSocketMessage = (payload: unknown): NormalizedSocketMessage => {
   }
 }
 
-export default function RegisterFingerprintModal({ clientId, onRegistered }: RegisterFingerprintModalProps) {
+export default function RegisterFingerprintModal({
+  clientId,
+  onRegistered,
+  label = "Registrar Huella",
+  trigger,
+  defaultFinger,
+}: RegisterFingerprintModalProps) {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<EnrollmentStatus>("idle")
   const [message, setMessage] = useState("Abre el proceso para comenzar el registro de huella")
   const [enrollmentProgress, setEnrollmentProgress] = useState<EnrollmentProgress | null>(null)
+  const [finger, setFinger] = useState<string>(defaultFinger ?? "índice_derecho")
 
   const socket = useSocketStore((state) => state.socket)
   const isConnected = useSocketStore((state) => state.isConnected)
   const emitEvent = useSocketStore((state) => state.emitEvent)
   const onEventWithData = useSocketStore((state) => state.onEventWithData)
   const terminalId = useTerminalStore((state) => state.terminalId)
+  const setTerminal = useTerminalStore((state) => state.setTerminal)
+  const terminals = useTerminalStore((state) => state.terminals)
+  const { hasReader } = useFingerprintReader()
 
   const resetModalState = useCallback(() => {
     setStatus("idle")
@@ -117,7 +153,21 @@ export default function RegisterFingerprintModal({ clientId, onRegistered }: Reg
   }, [emitRegistrationRequest])
 
   const openModal = useCallback(() => {
-    if (!terminalId) {
+    if (!hasReader) {
+      setStatus("error")
+      setMessage("Esta sucursal no tiene lector de huellas vinculado.")
+      setEnrollmentProgress(null)
+      setOpen(true)
+      return
+    }
+
+    // Defensa: si hay un único lector vinculado y ninguno seleccionado, se elige solo.
+    const linked = terminals.filter((terminal) => terminal.isLinked)
+    if (!terminalId && linked.length === 1) {
+      setTerminal(linked[0]._id)
+    }
+
+    if (!terminalId && linked.length !== 1) {
       setStatus("error")
       setMessage("Selecciona una terminal activa antes de registrar la huella")
       setEnrollmentProgress(null)
@@ -137,7 +187,7 @@ export default function RegisterFingerprintModal({ clientId, onRegistered }: Reg
     setMessage("Esperando captura de huella en el dispositivo...")
     setEnrollmentProgress(null)
     setOpen(true)
-  }, [isConnected, socket, terminalId])
+  }, [hasReader, isConnected, setTerminal, socket, terminalId, terminals])
 
   const closeModal = useCallback(({ shouldCancel }: { shouldCancel: boolean }) => {
     if (shouldCancel && open && status !== "success") {
@@ -200,6 +250,12 @@ export default function RegisterFingerprintModal({ clientId, onRegistered }: Reg
         setEnrollmentProgress(null)
         setMessage("Huella registrada correctamente")
         toast.success("Huella registrada correctamente")
+
+        // Guarda el dedo capturado como metadato del enroll.
+        void apiClient
+          .patch(API_ENDPOINTS.CLIENTS.SET_FINGERPRINT_FINGER(clientId), { finger })
+          .catch(() => undefined)
+
         onRegistered?.()
         return
       }
@@ -216,7 +272,7 @@ export default function RegisterFingerprintModal({ clientId, onRegistered }: Reg
       offEnrollmentError()
       offFingerprintSaved()
     }
-  }, [isConnected, onEventWithData, onRegistered, open, socket])
+  }, [clientId, finger, isConnected, onEventWithData, onRegistered, open, socket])
 
   useEffect(() => {
     if (!open || status !== "success") {
@@ -262,20 +318,22 @@ export default function RegisterFingerprintModal({ clientId, onRegistered }: Reg
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <DropdownMenuItem
-          onSelect={(event) => {
-            event.preventDefault()
-            openModal()
-          }}
-        >
-          <Fingerprint className="mr-2 h-4 w-4" />
-          Registrar Huella
-        </DropdownMenuItem>
+        {trigger ?? (
+          <DropdownMenuItem
+            onSelect={(event) => {
+              event.preventDefault()
+              openModal()
+            }}
+          >
+            <Fingerprint className="mr-2 h-4 w-4" />
+            {label}
+          </DropdownMenuItem>
+        )}
       </DialogTrigger>
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Registrar huella</DialogTitle>
+          <DialogTitle>{label}</DialogTitle>
         </DialogHeader>
 
         <div className={`rounded-md border p-4 text-sm ${statusClassName}`}>
@@ -300,7 +358,25 @@ export default function RegisterFingerprintModal({ clientId, onRegistered }: Reg
           ) : null}
         </div>
 
-        {!terminalId ? (
+        {status === "waiting" || status === "idle" ? (
+          <div className="space-y-2">
+            <Label htmlFor="fingerprint-finger">Dedo a registrar</Label>
+            <Select value={finger} onValueChange={setFinger}>
+              <SelectTrigger id="fingerprint-finger" className="w-full">
+                <SelectValue placeholder="Selecciona el dedo" />
+              </SelectTrigger>
+              <SelectContent>
+                {FINGER_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
+        {!terminalId && hasReader ? (
           <p className="text-sm text-red-600">
             No hay terminal seleccionada. Selecciona una terminal para iniciar el registro.
           </p>
