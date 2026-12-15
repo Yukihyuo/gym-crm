@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { CalendarIcon, Download } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarIcon, Download, Eye } from 'lucide-react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import type { DateRange } from 'react-day-picker'
@@ -12,7 +12,6 @@ import {
   subMonths,
 } from 'date-fns'
 
-import apiClient from '@/lib/axios'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,6 +25,9 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Calendar } from '@/components/ui/calendar'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/store/authStore'
+import { FinancialReportPreview } from './FinancialReportPreview'
+import { downloadFinancialReport, fetchFinancialReport, financialReportError } from './financialReport'
 
 const toInputDate = (date: Date) => format(date, 'yyyy-MM-dd')
 
@@ -92,8 +94,14 @@ const PRESET_RANGES: PresetRange[] = [
 export default function DownloadFinancialReport() {
   const today = useMemo(() => new Date(), [])
   const [open, setOpen] = useState(false)
-  const [isDownloading, setIsDownloading] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewDescription, setPreviewDescription] = useState('')
+  const [report, setReport] = useState<{ blob: Blob; url: string; fileName: string } | null>(null)
+  const requestRef = useRef<AbortController | null>(null)
+  const activeStore = useAuthStore((state) => state.activeStore ?? state.access?.stores[0] ?? null)
   const [selectedPreset, setSelectedPreset] = useState<string>('today')
   const [range, setRange] = useState<DateRange | undefined>({
     from: today,
@@ -123,48 +131,79 @@ export default function DownloadFinancialReport() {
     return `${from} - ${to}`
   }, [range])
 
-  const handleDownload = async () => {
+  useEffect(() => {
+    return () => {
+      requestRef.current?.abort()
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (report) window.URL.revokeObjectURL(report.url)
+    }
+  }, [report])
+
+  const handlePreviewOpenChange = (nextOpen: boolean) => {
+    setPreviewOpen(nextOpen)
+    if (!nextOpen) {
+      requestRef.current?.abort()
+      requestRef.current = null
+      setLoading(false)
+      setPreviewError(null)
+      setReport(null)
+    }
+  }
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      requestRef.current?.abort()
+      requestRef.current = null
+      setLoading(false)
+      setError(null)
+    }
+  }
+
+  const handleGenerate = async (mode: 'preview' | 'download') => {
     if (!range?.from || !range?.to) {
       setError('Debes seleccionar fecha de inicio y fin.')
       return
     }
 
-    try {
-      setError(null)
-      setIsDownloading(true)
-
-      const response = await apiClient.get('/v1/documents/financial-report/download', {
-        params: {
-          startDate: toInputDate(range.from),
-          endDate: toInputDate(range.to),
-        },
-        responseType: 'blob',
-      })
-
-      const blob = new Blob([response.data], { type: 'application/pdf' })
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      const contentDisposition = response.headers['content-disposition'] as string | undefined
-      const fileNameMatch = contentDisposition?.match(/filename="?([^"]+)"?/)?.[1]
-      link.href = url
-      link.download = fileNameMatch || `reporte-financiero-${toInputDate(range.from)}-${toInputDate(range.to)}.pdf`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.URL.revokeObjectURL(url)
+    const controller = new AbortController()
+    requestRef.current = controller
+    setError(null)
+    setLoading(true)
+    if (mode === 'preview') {
+      setPreviewDescription(`Sucursal activa: ${activeStore?.name || 'sin seleccionar'} · ${formattedRange}`)
+      setPreviewError(null)
+      setReport(null)
       setOpen(false)
-    } catch (downloadError: unknown) {
-      const fallbackMessage = 'No se pudo descargar el reporte financiero.'
-      if (typeof downloadError === 'object' && downloadError !== null && 'response' in downloadError) {
-        const errorWithResponse = downloadError as {
-          response?: { data?: { message?: string } }
-        }
-        setError(errorWithResponse.response?.data?.message || fallbackMessage)
+      setPreviewOpen(true)
+    }
+
+    try {
+      const result = await fetchFinancialReport(toInputDate(range.from), toInputDate(range.to), controller.signal)
+      if (controller.signal.aborted) return
+      const url = window.URL.createObjectURL(result.blob)
+      if (mode === 'preview') {
+        setReport({ ...result, url })
       } else {
-        setError(fallbackMessage)
+        downloadFinancialReport(url, result.fileName)
+        window.URL.revokeObjectURL(url)
+        setOpen(false)
       }
+    } catch (requestError: unknown) {
+      if (controller.signal.aborted) return
+      const message = await financialReportError(requestError)
+      if (controller.signal.aborted) return
+      if (mode === 'preview') setPreviewError(message)
+      else setError(message)
     } finally {
-      setIsDownloading(false)
+      if (requestRef.current === controller) {
+        requestRef.current = null
+        setLoading(false)
+      }
     }
   }
 
@@ -183,18 +222,19 @@ export default function DownloadFinancialReport() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button>
           <Download className="mr-2 h-4 w-4" />
-          Descargar reporte financiero
+          Ver o descargar reporte financiero
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Intervalo de fechas</DialogTitle>
           <DialogDescription>
-            Selecciona el rango de fechas de creación para generar el reporte financiero en PDF.
+            Selecciona el rango de fechas para el reporte financiero en PDF. Sucursal activa: {activeStore?.name || 'sin seleccionar'}.
           </DialogDescription>
         </DialogHeader>
 
@@ -257,18 +297,31 @@ export default function DownloadFinancialReport() {
             </div>
           </div>
 
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+          {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={isDownloading}>
+          <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={loading}>
             Cancelar
           </Button>
-          <Button onClick={handleDownload} disabled={isDownloading}>
-            {isDownloading ? 'Descargando...' : 'Descargar PDF'}
+          <Button variant="outline" onClick={() => handleGenerate('download')} disabled={loading}>
+            {loading ? 'Generando...' : 'Descargar PDF'}
+          </Button>
+          <Button onClick={() => handleGenerate('preview')} disabled={loading}>
+            <Eye className="mr-2 h-4 w-4" />
+            Ver reporte
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <FinancialReportPreview
+      open={previewOpen}
+      onOpenChange={handlePreviewOpenChange}
+      description={previewDescription}
+      loading={loading}
+      error={previewError}
+      report={report}
+    />
+    </>
   )
 }
