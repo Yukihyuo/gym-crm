@@ -67,16 +67,11 @@ interface CashCutDetails {
     _id: string
     clientId?: {
       _id?: string
-      name?: string
       profile?: {
         names?: string
+        lastNames?: string
       }
-    }
-    subscription?: {
-      _id?: string
-      name?: string
-      price?: number
-    }
+    } | null
     pricePaid?: number
     paymentMethod?: string
     startDate?: string
@@ -410,7 +405,10 @@ export default function DetailsCashCutModal({ cashCutId }: DetailsCashCutModalPr
                       {cashCutData.subscriptionAssignmentIds.map((sub) => (
                         <div key={sub._id} className="text-xs p-2 bg-muted rounded border">
                           <div className="flex justify-between items-start gap-2">
-                            <div className="flex-1">
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words font-medium">
+                                Cliente: {[sub.clientId?.profile?.names, sub.clientId?.profile?.lastNames].filter(Boolean).join(' ').trim() || 'No disponible'}
+                              </p>
                               <p className="text-muted-foreground text-xs">Método: {formatPaymentMethod(sub?.paymentMethod || '-')}</p>
                               {sub.startDate && (
                                 <p className="text-muted-foreground text-xs">Inicio: {formatDate(sub.startDate)}</p>

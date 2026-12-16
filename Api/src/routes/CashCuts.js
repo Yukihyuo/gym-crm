@@ -377,7 +377,10 @@ router.get('/getById/:id', async (req, res) => {
     const cashCut = await CashCut.findById(id)
       .populate("staffId", "username email profile")
       .populate("salesIds")
-      .populate("subscriptionAssignmentIds")
+      .populate({
+        path: "subscriptionAssignmentIds",
+        populate: { path: "clientId", select: "profile.names profile.lastNames" },
+      })
       .populate('expensesIds')
 
     if (!cashCut) {
